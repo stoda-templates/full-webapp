@@ -1,0 +1,101 @@
+# Dependabot config for the Next.js + Prisma template.
+#
+# Two jobs here. Keeping the tree patched — minor and patch updates flow freely,
+# because that is what stops a lockfile going stale and handing its whole backlog
+# to every app created from this template. And keeping the noise survivable —
+# updates are grouped, so a week of advisories is a couple of pull requests
+# rather than a couple of dozen.
+#
+# Only the majors listed below are held back. Each is a coordinated migration
+# that has to be done by hand; an auto-merged major would land a package.json the
+# repo cannot actually `npm install`.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+    # Wait before opening a PR for a brand-new release. Freshly published
+    # versions are the ones most likely to be yanked or immediately superseded.
+    cooldown:
+      default-days: 7
+      semver-patch-days: 3
+
+    # NOTE: open-pull-requests-limit above applies to VERSION updates only —
+    # security update PRs ignore it entirely. Grouping is the only thing that
+    # bounds the security-PR count, which is why these groups exist.
+    groups:
+      # Security fixes, split by what actually ships. A vulnerable production
+      # dependency and a vulnerable build tool deserve different urgency, so
+      # they should not arrive in the same pull request.
+      security-production:
+        applies-to: security-updates
+        dependency-type: production
+        patterns: ["*"]
+      security-development:
+        applies-to: security-updates
+        dependency-type: development
+        patterns: ["*"]
+
+      # Routine upkeep: one patch PR and one minor PR per week.
+      patch:
+        applies-to: version-updates
+        update-types: ["patch"]
+        patterns: ["*"]
+      minor:
+        applies-to: version-updates
+        update-types: ["minor"]
+        patterns: ["*"]
+
+    ignore:
+      # Framework majors — deliberate migrations, not auto-merged PRs.
+      # next 15 -> 16 renamed the middleware convention to proxy; react and
+      # react-dom have to move together; prisma 7 required the driver-adapter
+      # and prisma.config.ts rewrite.
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/adapter-pg"
+        update-types: ["version-update:semver-major"]
+      # Tailwind majors drag their companion plugins with them — a 3 -> 4 bump
+      # is what left tailwindcss-scoped-preflight@4 unable to `npm ci` on the
+      # svelte template.
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tailwindcss/postcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Node major is pinned by the template (app.json "node": "22").
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      # Digest and patch bumps within node 22 are welcome; a major is a
+      # deliberate template decision (Prisma musl engines, app.json contract).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

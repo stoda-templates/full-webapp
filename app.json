@@ -1,0 +1,14 @@
+{
+  "name": "vibe-coded-app",
+  "stack": "nextjs-prisma",
+  "node": "22",
+  "services": {
+    "database": "postgresql:16"
+  },
+  "health": "/api/health",
+  "port": 3000,
+  "build": {
+    "dockerfile": "Dockerfile",
+    "architecture": "arm64"
+  }
+}

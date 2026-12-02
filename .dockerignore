@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules
+.next
+.git
+.gitignore
+README.md
+*.log
+.DS_Store
+# Prisma client is regenerated inside the builder stage; do not ship the
+# host-generated copy into the build context.
+src/generated

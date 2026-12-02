@@ -1,0 +1,67 @@
+services:
+  # PostgreSQL database — starts automatically, data persists between restarts
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      # Same variable as the URLs below, so it must be URL-safe (letters, digits, `-`, `_`, `.`);
+      # changing it needs a fresh volume (`docker compose down -v`).
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:-postgres}
+      POSTGRES_DB: app
+    ports:
+      # Host 5433 → container 5432 (host's own Postgres typically owns 5432).
+      # Inside the compose network, the dev service still reaches the db on 5432.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Development server — mounts your code for live reload
+  dev:
+    build:
+      context: .
+      dockerfile: dev.Dockerfile
+    # Run as `node` (UID 1000) so bind-mounted files written from the
+    # container don't land on the host as root. See dev.Dockerfile for
+    # the full story.
+    user: node
+    working_dir: /app
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    ports:
+      # Host 3001 → container 3000 (host's own 3000 is occupied).
+      - "3001:3000"
+    env_file:
+      - .env
+    environment:
+      # Give the `node` user a writable HOME for npm cache, etc.
+      HOME: /home/node
+      # Database URLs always point to the compose db service. The password is
+      # the db service's POSTGRES_PASSWORD; `${...:-postgres}` also keeps secret
+      # scanners from flagging a password written inside a URL.
+      DATABASE_URL: postgresql://postgres:${DEV_DB_PASSWORD:-postgres}@db:5432/app
+      DIRECT_URL: postgresql://postgres:${DEV_DB_PASSWORD:-postgres}@db:5432/app
+    depends_on:
+      db:
+        condition: service_healthy
+    # `migrate deploy` (not `db push`) so dev applies the exact same committed
+    # migrations production does. A schema edit is therefore no longer picked
+    # up by a restart on its own: run `npm run migrate` to turn it into a
+    # migration first. See "Adding a database model" in .claude/CLAUDE.md.
+    command: >
+      bash -c "
+        npm install &&
+        node node_modules/prisma/build/index.js generate &&
+        node node_modules/prisma/build/index.js migrate deploy &&
+        npm run seed &&
+        npm run dev
+      "
+
+volumes:
+  pgdata:
+  node_modules:

@@ -1,0 +1,130 @@
+name: CI
+
+# Two jobs:
+#   check — install, apply the committed migration baseline against a real
+#           Postgres, seed, typecheck, build.
+#   image — build the production Dockerfile on a NATIVE arm64 runner, assert
+#           the image really is arm64, then BOOT it and probe its behaviour
+#           via scripts/boot-test.sh (the identical script you run locally
+#           before opening a PR).
+#
+# Why the image job asserts the architecture: the ECS task definition is
+# ARM64. An amd64 image fails only at boot, with a cryptic "exec format
+# error", long after CI has gone green.
+#
+# Why it boots the image at all: build success, boot success, ECS steady state
+# and an edge 302 are all blind to a broken route. See scripts/boot-test.sh.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege. Nothing here pushes commits, tags or packages — both jobs
+# only read the repo — so the default writable GITHUB_TOKEN is unnecessary
+# reach. `persist-credentials: false` additionally keeps that token out of
+# .git/config, where any later step in the job could read it: this workflow
+# runs `npm ci` and `docker build`, which execute third-party code.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Prisma 7 resolves env() at config-load time even for `generate`, so a
+      # URL must exist. This one is real, so `migrate deploy` can also prove
+      # the committed baseline actually applies to an empty database.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # postinstall runs `prisma generate`.
+      - name: Install
+        run: npm ci
+
+      # Proves the committed baseline applies to an EMPTY database — the same
+      # command the container runs at boot. This guards a specific Prisma 7
+      # trap: `migrate diff` silently emits an empty SQL file when
+      # prisma.config.ts isn't loaded in the generating container. An empty
+      # baseline "applies" perfectly and then the seed fails on a missing
+      # table (scheduling, 2026-07-14).
+      - name: Apply migrations
+        run: npm run db:migrate:deploy
+
+      - name: Seed
+        run: npm run seed
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Pure-logic tests: src/lib/*.test.ts, on Node's built-in runner. A good
+      # next one: any optional secret whose "off" value is a single space needs
+      # a test that fails when someone removes the .trim() — that failure is
+      # invisible to every other gate. See .claude/CLAUDE.md, "Adding an
+      # environment variable".
+      - name: Verify
+        run: npm run verify
+
+      # next build type-checks every route module. It also catches the
+      # module-load env throw: anything reading process.env at import time
+      # fails here unless the Dockerfile has a placeholder ENV for it.
+      - name: Build
+        run: npm run build
+
+  image:
+    # Native ARM64 runner — matches the task def's ARM64 runtime (the org
+    # standard). No QEMU emulation needed.
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the production image
+        run: docker build -t app-ci .
+
+      - name: Assert the image is arm64
+        run: |
+          ARCH=$(docker image inspect app-ci --format '{{.Architecture}}')
+          echo "Built image architecture: $ARCH"
+          if [ "$ARCH" != "arm64" ]; then
+            echo "::error::Image is $ARCH, expected arm64 (task def is ARM64)"
+            exit 1
+          fi
+
+      - name: Boot the image and verify behaviour
+        run: sh scripts/boot-test.sh app-ci
+
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          for c in bt-app bt-app-again; do
+            echo "=== $c ==="
+            docker logs "$c" 2>&1 | tail -60 || true
+          done
