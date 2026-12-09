@@ -1,7 +1,7 @@
 # Dev container with openssl pre-installed.
 # Avoids reinstalling on every start (saves 10-15 seconds).
 # Keep digest in sync with Dockerfile.
-FROM node:22.23.3-alpine3.23@sha256:baf676f7d0e552f3231945c2f979055ca121bce128c152f7a34e6bd1728b1c5a
+FROM node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475
 RUN apk add --no-cache openssl ca-certificates bash
 WORKDIR /app
 
