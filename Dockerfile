@@ -23,7 +23,7 @@
 # release, so moving it changes more than Node.
 
 # ── Stage 1: Install dependencies ──
-FROM node:22.23.3-alpine3.23@sha256:baf676f7d0e552f3231945c2f979055ca121bce128c152f7a34e6bd1728b1c5a AS deps
+FROM node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475 AS deps
 
 RUN apk add --no-cache openssl ca-certificates
 
@@ -37,7 +37,7 @@ COPY prisma ./prisma/
 RUN npm ci --ignore-scripts --loglevel=error
 
 # ── Stage 2: Build the application ──
-FROM node:22.23.3-alpine3.23@sha256:baf676f7d0e552f3231945c2f979055ca121bce128c152f7a34e6bd1728b1c5a AS builder
+FROM node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475 AS builder
 
 RUN apk add --no-cache openssl ca-certificates
 
@@ -70,7 +70,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # ── Stage 3: Production image ──
-FROM node:22.23.3-alpine3.23@sha256:baf676f7d0e552f3231945c2f979055ca121bce128c152f7a34e6bd1728b1c5a AS runner
+FROM node:22.23.5-alpine3.23@sha256:6868d4695b947ee120bffaa463fecd68cde370d7bfec92955e7c8ac576b4f475 AS runner
 
 RUN apk add --no-cache openssl ca-certificates
 
